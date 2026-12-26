@@ -280,12 +280,7 @@ impl Account {
             .post(Some(&payload), None, &self.inner.id)
             .await?;
 
-        #[derive(Debug, Deserialize)]
-        struct Account {
-            status: AuthorizationStatus,
-        }
-
-        let response = Problem::check::<Account>(rsp).await?;
+        let response = Problem::check::<AccountResponse>(rsp).await?;
         match response.status {
             AuthorizationStatus::Valid => Ok(()),
             _ => Err("Unexpected account status after updating contact information".into()),
@@ -307,7 +302,7 @@ impl Account {
             status: &'a str,
         }
 
-        let _ = self
+        let rsp = self
             .inner
             .post(
                 Some(&DeactivateRequest {
@@ -317,6 +312,12 @@ impl Account {
                 self.id(),
             )
             .await?;
+
+        let status = rsp.parts.status;
+        let response = Problem::check::<AccountResponse>(rsp).await?;
+        if status != http::StatusCode::OK || response.status != AuthorizationStatus::Deactivated {
+            return Err("account was not deactivated by ACME server".into());
+        }
 
         Ok(())
     }
@@ -341,6 +342,11 @@ impl Account {
     pub fn key_thumbprint(&self) -> &str {
         &self.inner.key.thumb
     }
+}
+
+#[derive(Deserialize)]
+struct AccountResponse {
+    status: AuthorizationStatus,
 }
 
 pub(crate) struct AccountInner {
